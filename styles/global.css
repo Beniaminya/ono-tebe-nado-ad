@@ -11,7 +11,7 @@ body {
 }
 
 .footer__menu-link_active,
-.header__link_active{
+.header__link_active {
   text-decoration: none;
 }
 
@@ -55,14 +55,14 @@ button {
   all: unset;
 }
 
-.lots{
+.lots {
   margin: 180px 24px 0;
 }
-.about{
+.about {
   margin: 120px 24px 0;
 }
 
-.footer{
+.footer {
   margin: 180px 24px 0;
 }
 
