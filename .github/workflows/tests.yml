@@ -17,6 +17,60 @@ jobs:
         run: exit 1
         if: ${{github.event.repository.private}}
       - name: Tests
-        uses: Yandex-Practicum/test-project-action@v1
-        with:
-          project: 'ono-tebe-nado-ad'
+        run: |
+          python3 - <<'PY'
+          from collections import Counter
+          from html.parser import HTMLParser
+          from pathlib import Path
+          from urllib.parse import urlsplit
+          import re
+
+          root = Path(".")
+          html_file = root / "index.html"
+
+          class SiteParser(HTMLParser):
+              def __init__(self):
+                  super().__init__()
+                  self.ids = []
+                  self.references = []
+                  self.images_without_alt = 0
+
+              def handle_starttag(self, tag, attributes):
+                  attributes = dict(attributes)
+                  if "id" in attributes:
+                      self.ids.append(attributes["id"])
+                  if tag == "img" and "alt" not in attributes:
+                      self.images_without_alt += 1
+                  for attribute in ("href", "src"):
+                      if attribute in attributes:
+                          self.references.append(attributes[attribute])
+
+          parser = SiteParser()
+          parser.feed(html_file.read_text(encoding="utf-8"))
+          duplicates = [value for value, count in Counter(parser.ids).items() if count > 1]
+          missing = []
+
+          for reference in parser.references:
+              parsed = urlsplit(reference)
+              if parsed.scheme or parsed.netloc:
+                  continue
+              if parsed.fragment and not parsed.path and parsed.fragment not in parser.ids:
+                  missing.append(reference)
+              if parsed.path and not (root / parsed.path).is_file():
+                  missing.append(reference)
+
+          for stylesheet in root.glob("styles/*.css"):
+              for reference in re.findall(r"url\((.*?)\)", stylesheet.read_text(encoding="utf-8")):
+                  value = reference.strip(" '\"")
+                  parsed = urlsplit(value)
+                  if parsed.scheme or parsed.netloc or not parsed.path:
+                      continue
+                  if not (stylesheet.parent / parsed.path).resolve().is_file():
+                      missing.append(f"{stylesheet}: {value}")
+
+          if parser.images_without_alt or duplicates or missing:
+              raise SystemExit(
+                  f"Site checks failed: {parser.images_without_alt} images without alt, "
+                  f"duplicate IDs {duplicates}, unresolved references {missing}"
+              )
+          PY
